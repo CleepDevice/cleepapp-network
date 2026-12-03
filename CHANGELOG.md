@@ -18,6 +18,14 @@
 - Invert lock icon / tooltip for unsecured networks (`Unsecured`)
 - Fix shebang in `network.py` and drop leftover debug log marker
 - Use `cl-btn` `style` for wireless action buttons (design system)
+- Raise `CommandError` when wifi/wired reconfigure fails (no more false success toasts)
+- Reconfigure wifi interfaces after runtime country update
+- Atomic wifi scan cache swap + deepcopy `networkstatus` in module config
+- Wired save: 30s RPC timeout, loading toast, and config reload
+- Bind `networkLoading` to scan/hidden buttons and list actions (anti double-click)
+- Wifi `connecting...` label only on the SSID being connected
+- Null-safe network status / signal tooltip; deregister config watchers on destroy
+- Typos: occurred / temporarily / resources
 
 ### Changed
 

@@ -199,6 +199,10 @@ class TestNetwork(unittest.TestCase):
         mock_ifconfig.reset_mock()
         mock_wpacli.reset_mock()
         mock_ifupdown.reset_mock()
+        # reset_mock keeps return_value; restore success defaults between tests
+        mock_wpacli.return_value.reconfigure_interface.return_value = True
+        mock_ip.return_value.restart_interface.return_value = True
+        mock_ifupdown.return_value.restart_interface.return_value = True
 
     def init_session(self, start_module=True):
         self.module = self.session.setup(Network, mock_on_start=False, mock_on_stop=False)
@@ -857,6 +861,8 @@ class TestNetwork(unittest.TestCase):
 
     def test_on_event_update_wpasupplicant_country(self):
         self.init_session()
+        self.module.wifi_interfaces = {"wlan0": {}}
+        mock_wpacli.return_value.reconfigure_interface.return_value = True
 
         self.module.on_event(
             {
@@ -866,6 +872,22 @@ class TestNetwork(unittest.TestCase):
         )
 
         mock_wpasupplicantconf.return_value.set_country_alpha2.assert_called_with("FR")
+        mock_wpacli.return_value.reconfigure_interface.assert_called_with("wlan0")
+
+    def test_on_event_update_wpasupplicant_country_reconfigure_failed(self):
+        self.init_session()
+        self.module.wifi_interfaces = {"wlan0": {}}
+        mock_wpacli.return_value.reconfigure_interface.return_value = False
+
+        self.module.on_event(
+            {
+                "event": "parameters.country.update",
+                "params": {"country": "france", "alpha2": "FR"},
+            }
+        )
+
+        mock_wpasupplicantconf.return_value.set_country_alpha2.assert_called_with("FR")
+        mock_wpacli.return_value.reconfigure_interface.assert_called_with("wlan0")
 
     def test_enable_active_network_scan(self):
         self.init_session()
@@ -1100,6 +1122,7 @@ class TestNetwork(unittest.TestCase):
     def test_reconfigure_wired_interface_with_dhcpcd(self):
         self.init_session()
         mock_dhcpcdconf.return_value.is_installed.return_value = True
+        mock_ip.return_value.restart_interface.return_value = True
 
         self.module.reconfigure_wired_interface("interface1")
 
@@ -1109,11 +1132,21 @@ class TestNetwork(unittest.TestCase):
     def test_reconfigure_wired_interface_with_network_interfaces(self):
         self.init_session()
         mock_dhcpcdconf.return_value.is_installed.return_value = False
+        mock_ifupdown.return_value.restart_interface.return_value = True
 
         self.module.reconfigure_wired_interface("interface1")
 
         self.assertFalse(mock_ip.return_value.restart_interface.called)
         mock_ifupdown.return_value.restart_interface.assert_called_with("interface1")
+
+    def test_reconfigure_wired_interface_failed(self):
+        self.init_session()
+        mock_dhcpcdconf.return_value.is_installed.return_value = True
+        mock_ip.return_value.restart_interface.return_value = False
+
+        with self.assertRaises(CommandError) as cm:
+            self.module.reconfigure_wired_interface("interface1")
+        self.assertEqual(str(cm.exception), "Unable to reconfigure wired interface")
 
     def test_reconfigure_wired_interface_exception(self):
         self.init_session()
@@ -1676,11 +1709,13 @@ class TestNetwork(unittest.TestCase):
             "network4": self.IWLIST_NETWORK4,
         }
 
+        # _scan must not mutate the shared cache (refresh swaps atomically)
+        self.module.wifi_networks = {"stale": {}}
         networks = self.module._scan_wifi_networks("interface1")
         logging.debug("Wifi networks: %s" % networks)
 
         self.maxDiff = None
-        self.assertDictEqual(networks, self.module.wifi_networks["interface1"])
+        self.assertEqual(self.module.wifi_networks, {"stale": {}})
         self.assertDictEqual(
             networks,
             {
@@ -1782,6 +1817,20 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual(str(cm.exception), "Unable to save network configuration")
 
         mock_wpasupplicantconf.return_value.add_network = Mock()
+
+    def test_save_wifi_network_reconfigure_failed(self):
+        self.init_session()
+        mock_wpacli.return_value.reconfigure_interface.return_value = False
+
+        with self.assertRaises(CommandError) as cm:
+            self.module.save_wifi_network_configuration(
+                "interface1",
+                "network1",
+                mock_wpasupplicantconf.ENCRYPTION_TYPE_WPA2,
+                "password",
+                False,
+            )
+        self.assertEqual(str(cm.exception), "Unable to reconfigure wifi interface")
 
     def test_save_wifi_network_exception(self):
         self.init_session()
@@ -2068,7 +2117,9 @@ class TestNetwork(unittest.TestCase):
             }
         }
 
-        self.assertFalse(self.module.reconfigure_wifi_interface("interface1"))
+        with self.assertRaises(CommandError) as cm:
+            self.module.reconfigure_wifi_interface("interface1")
+        self.assertEqual(str(cm.exception), "Unable to reconfigure wifi interface")
         self.assertTrue(mock_wpacli.return_value.reconfigure_interface.called)
 
     def test_reconfigure_wifi_interface_exception(self):

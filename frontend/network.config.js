@@ -28,7 +28,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Block ui when loading stuff
          */
         self.networkLoading = function(block) {
-            self.loading = block;
+            self.loading = !!block;
+            self.wirelessButtons = self.wirelessButtons.map(function(button) {
+                return Object.assign({}, button, { disabled: self.loading });
+            });
         };
 
         /**
@@ -55,8 +58,11 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
             $mdDialog.hide();
         };
 
-        self.showConfig = function(meta) {
-            self.selectedNetwork = meta.network;
+        self.showConfig = function(network, type, $event) {
+            if (self.loading) {
+                return;
+            }
+            self.selectedNetwork = network;
 
             $mdDialog.show({
                 controller: function($mdDialog) {
@@ -65,7 +71,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                     this.cancelDialog = self.cancelDialog;
                 },
                 controllerAs: '$ctrl',
-                targetEvent: meta.event,
+                targetEvent: $event,
                 templateUrl: 'network-infos.dialog.html',
                 parent: angular.element(document.body),
                 clickOutsideToClose: true,
@@ -92,7 +98,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Show wired edition dialog
          * @param network: selected network
          */
-        self.editWiredConfig = function(network, ev) {
+        self.editWiredConfig = function(network, $event) {
+            if (self.loading) {
+                return;
+            }
             self.selectedNetwork = network;
 
             // get interfaces and fill new class config member
@@ -105,19 +114,19 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                     this.closeDialog = self.closeDialog;
                 },
                 controllerAs: '$ctrl',
-                targetEvent: ev,
+                targetEvent: $event,
                 templateUrl: 'wired-edit.dialog.html',
                 parent: angular.element(document.body),
                 clickOutsideToClose: true,
                 fullscreen: true
             }).then(function() {
-                // save edition
+                self.networkLoading(true);
+                toast.loading('Saving configuration...');
+
                 var promise = null;
                 if( self.dialogData.dhcp ) {
-                    // save wired dhcp
                     promise = networkService.saveWiredDhcpConfiguration(self.dialogData.interface);
                 } else {
-                    // save wired static
                     promise = networkService.saveWiredStaticConfiguration(
                         self.dialogData.interface,
                         self.dialogData.ipv4,
@@ -127,15 +136,18 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                     );
                 }
 
-                // execute promise
                 promise
+                    .then(function() {
+                        return cleepService.reloadModuleConfig('network');
+                    })
                     .then(function() {
                         toast.success('Configuration saved');
                     }, function() {
-                        toast.error('Error occured during configuration saving');
+                        toast.error('Error occurred during configuration saving');
                     })
                     .finally(function() {
                         self.resetDialogVariables();
+                        self.networkLoading(false);
                     });
             }, function() {});
         };
@@ -144,7 +156,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Show wifi edition dialog
          * @param network: selected network
          */
-        self.editWifiConfig = function(network, ev) {
+        self.editWifiConfig = function(network, $event) {
+            if (self.loading) {
+                return;
+            }
             self.selectedNetwork = network;
             self.dialogData = {
                 wifiPassword: null,
@@ -165,7 +180,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                     this.forgetWifiNetwork = self.forgetWifiNetwork;
                 },
                 controllerAs: '$ctrl',
-                targetEvent: ev,
+                targetEvent: $event,
                 templateUrl: 'wifi-edit.dialog.html',
                 parent: angular.element(document.body),
                 clickOutsideToClose: true,
@@ -178,14 +193,12 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Refresh wifi networks
          */
         self.refreshWifiNetworks = function() {
-            // lock ui
+            if (self.loading) {
+                return;
+            }
             self.networkLoading(true);
 
             networkService.refreshWifiNetworks()
-                .then(function(config) {
-                    // update config
-                    cleepService.reloadModuleConfig('network')
-                })
                 .finally(function() {
                     self.networkLoading(false);
                 });
@@ -287,7 +300,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                         .finally(function() {
                             self.networkLoading(false);
                         });
-                })
+                }, function() {})
                 .finally(function() {
                     self.resetDialogVariables();
                 });
@@ -297,7 +310,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Connect to wifi network
          * Open password dialog and try to connect
          */
-        self.connectWifiNetwork = function(network, ev) {
+        self.connectWifiNetwork = function(network, $event) {
+            if (self.loading) {
+                return;
+            }
             self.selectedNetwork = network;
 
             // fill dialog data
@@ -318,7 +334,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                         this.closeDialog = self.closeDialog;
                     },
                     controllerAs: '$ctrl',
-                    targetEvent: ev,
+                    targetEvent: $event,
                     templateUrl: 'wifi-connection.dialog.html',
                     parent: angular.element(document.body),
                     clickOutsideToClose: false,
@@ -382,7 +398,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
             self.closeDialog();
 
             // open confirm dialog
-            confirm.open('Reconfigure network', 'This action can disconnect the device temporarly. Please wait until it connects again.', 'Reconfigure')
+            confirm.open('Reconfigure network', 'This action can disconnect the device temporarily. Please wait until it connects again.', 'Reconfigure')
             .then(function() {
                 // block ui
                 self.networkLoading(true);
@@ -409,7 +425,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
         /**
          * Add hidden wifi network
          */
-        self.addHiddenWifiNetwork = function(event) {
+        self.addHiddenWifiNetwork = function($event) {
+            if (self.loading) {
+                return;
+            }
             // fill dialog data
             self.dialogData = {
                 network: null,
@@ -428,7 +447,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                     this.closeDialog = self.closeDialog;
                 },
                 controllerAs: '$ctrl',
-                targetEvent: event,
+                targetEvent: $event,
                 templateUrl: 'add-hidden-wifi.dialog.html',
                 parent: angular.element(document.body),
                 clickOutsideToClose: false,
@@ -469,10 +488,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Controller init
          */
         self.$onInit = function() {
-            self.wirelessButtons.push(
-                { label: 'Connect to hidden network', icon: 'wifi-plus', click: self.addHiddenWifiNetwork, style: 'md-raised md-primary' },
-                { label: 'Scan wifi networks', icon: 'wifi-sync', click: self.refreshWifiNetworks, style: 'md-raised md-primary' },
-            );
+            self.wirelessButtons = [
+                { label: 'Connect to hidden network', icon: 'wifi-plus', click: self.addHiddenWifiNetwork, style: 'md-raised md-primary', disabled: false },
+                { label: 'Scan wifi networks', icon: 'wifi-sync', click: self.refreshWifiNetworks, style: 'md-raised md-primary', disabled: false },
+            ];
 
             // load config
             cleepService.getModuleConfig('network')
@@ -488,14 +507,19 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          * Controller exit
          */
         self.$onDestroy = function() {
-            // disable active network scan
-            networkService.disableActiveNetworkScan()
+            networkService.disableActiveNetworkScan();
+            if (self._unwatchConfig) {
+                self._unwatchConfig();
+            }
+            if (self._offStatusUpdate) {
+                self._offStatusUpdate();
+            }
         };
 
         /**
          * Watch configuration changes
          */
-        $rootScope.$watchCollection(
+        self._unwatchConfig = $rootScope.$watchCollection(
             () => cleepService.modules['network'].config,
             (newVal) => {
                 if( newVal && Object.keys(newVal).length ) {
@@ -516,15 +540,16 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
         );
 
         self.fillWiredNetwork = function(network) {
-            const connected = self.config.networkstatus[network.interface].status === 2;
-            const label = connected ? 'connected with ip address ' + self.config.networkstatus[network.interface].ipaddress : 'not connected';
+            const status = (self.config.networkstatus && self.config.networkstatus[network.interface]) || {};
+            const connected = status.status === 2;
+            const label = connected ? 'connected with ip address ' + status.ipaddress : 'not connected';
 
             self.wiredNetworks.push({
                 title: network.network + ' : ' + label,
                 icon: 'ethernet',
                 clicks: [
-                    { icon: 'information', tooltip: 'Info', click: self.showConfig, meta: { network, type: 'wired' }, style: 'md-raised md-primary' },
-                    { icon: 'cog', tooltip: 'Configure', click: self.editWiredConfig, meta: { network }, style: 'md-primary md-raised' },
+                    { icon: 'information', tooltip: 'Info', click: self.showConfig, meta: { network, type: 'wired' }, style: 'md-raised md-primary', disabled: self.loading },
+                    { icon: 'cog', tooltip: 'Configure', click: self.editWiredConfig, meta: { network }, style: 'md-primary md-raised', disabled: self.loading },
                 ],
             });
         };
@@ -534,27 +559,29 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                 self.wirelessNetworks[network.interface] = [];
             }
 
-            const connected = self.config.networkstatus[network.interface].status === 2;
             const label = self.getWifiLabel(network);
             const unsecured = network.config.encryption === 'unsecured';
             const security = unsecured
                 ? { icon: 'lock-open', tooltip: 'Unsecured network' }
                 : { icon: 'lock', tooltip: network.config.encryption + ' encryption' };
             const signalIcon = self.getWifiSignalLevelIcon(network.config.signallevel || 0);
+            const signalTooltip = network.config.signallevel == null
+                ? 'Signal level unknown'
+                : 'Signal level ' + network.config.signallevel + '%';
             const interface = self.config.wifiinterfaces.length === 1 ? '' : ' (' + network.interface + ')';
 
             const clicks = [
                 { icon: security.icon, tooltip: security.tooltip },
-                { icon: signalIcon, tooltip: 'Signal level ' + network.config.signallevel + '%' },
-                { icon: 'information', style: 'md-raised md-primary', tooltip: 'Info', click: self.showConfig, meta: { network, type: 'wifi' } },
+                { icon: signalIcon, tooltip: signalTooltip },
+                { icon: 'information', style: 'md-raised md-primary', tooltip: 'Info', click: self.showConfig, meta: { network, type: 'wifi' }, disabled: self.loading },
             ];
             if (network.config.hidden) {
                 clicks.unshift({ icon: 'ghost', tooltip: 'Hidden network' });
             }
             if (network.config.configured) {
-                clicks.push({ icon: 'cog', style: 'md-raised md-primary', tooltip: 'Configure', click: self.editWifiConfig, meta: { network } });
+                clicks.push({ icon: 'cog', style: 'md-raised md-primary', tooltip: 'Configure', click: self.editWifiConfig, meta: { network }, disabled: self.loading });
             } else {
-                clicks.push({ icon: 'lan-connect', style: 'md-raised md-primary', tooltip: 'Connect to network', click: self.connectWifiNetwork, meta: { network } });
+                clicks.push({ icon: 'lan-connect', style: 'md-raised md-primary', tooltip: 'Connect to network', click: self.connectWifiNetwork, meta: { network }, disabled: self.loading });
             }
 
             self.wirelessNetworks[network.interface].push({
@@ -565,19 +592,22 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
         };
 
         self.getWifiLabel = function(network) {
-            switch (self.config.networkstatus[network.interface].status) {
+            const status = (self.config.networkstatus && self.config.networkstatus[network.interface]) || {};
+            switch (status.status) {
                 case 0:
                     return network.config.disabled ? 'not connected (disabled)' : 'not connected';
                 case 1:
-                    return 'connecting...';
-                case 2:
-                    if (self.config.networkstatus[network.interface].network !== network.network) {
+                    if (status.network && status.network !== network.network) {
                         return 'not connected';
                     }
-                    const ip = self.config.networkstatus[network.interface].ipaddress;
-                    return 'connected' + (ip ? ' with ip address ' + ip : '');
+                    return 'connecting...';
+                case 2:
+                    if (status.network !== network.network) {
+                        return 'not connected';
+                    }
+                    return 'connected' + (status.ipaddress ? ' with ip address ' + status.ipaddress : '');
                 case 3:
-                    if (self.config.networkstatus[network.interface].network !== network.network) {
+                    if (status.network !== network.network) {
                         return 'not connected';
                     }
                     return 'unable to connect, invalid password';
@@ -597,8 +627,8 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
         /**
          * Handle network events
          */
-        $rootScope.$on('network.status.update', function(event, uuid, params) {
-            cleepService.reloadModuleConfig('network')
+        self._offStatusUpdate = $rootScope.$on('network.status.update', function() {
+            cleepService.reloadModuleConfig('network');
         });
 
     }];

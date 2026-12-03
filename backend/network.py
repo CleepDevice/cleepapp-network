@@ -133,7 +133,7 @@ class Network(CleepModule):
         try:
             self.refresh_wifi_networks()
         except Exception:
-            self.logger.exception("Exception occured when refreshing wifi networks:")
+            self.logger.exception("Exception occurred when refreshing wifi networks:")
             self.crash_report.report_exception()
 
         # create default wpa_supplicant conf for all interfaces
@@ -419,7 +419,7 @@ class Network(CleepModule):
                     lastwifiscan (int): timestamp of last wifi scan
                     networks (list): list of networks (wireless and wired)
                     wifiinterfaces (list): list of wifi interfaces
-                    wifistatus (dict): dict of wifi status
+                    networkstatus (dict): dict of network status
                 }
 
         """
@@ -471,11 +471,11 @@ class Network(CleepModule):
                     }
                 )
 
-        # prepare output
+        # prepare output (copy status so watchdog mutations do not leak mid-read)
         output["networks"] = all_networks
         output["wifiinterfaces"] = list(self.wifi_interfaces.keys())
         output["lastwifiscan"] = self.last_wifi_networks_scan
-        output["networkstatus"] = self.network_status
+        output["networkstatus"] = copy.deepcopy(self.network_status)
 
         return output
 
@@ -647,16 +647,22 @@ class Network(CleepModule):
             event (dist): event data
         """
         if event["event"] == "parameters.country.update":
-            # update wpa_supplicant country code
+            # update wpa_supplicant country code and apply on live interfaces
             self.logger.debug("Received country update event: %s", event)
             self.wpasupplicantconf.set_country_alpha2(event["params"]["alpha2"])
+            for interface_name in self.wifi_interfaces:
+                if not self.wpacli.reconfigure_interface(interface_name):
+                    self.logger.error(
+                        'Unable to reconfigure wifi interface "%s" after country update',
+                        interface_name,
+                    )
 
     def enable_active_network_scan(self):
         """
         Enable active network scan. It means application will scan every seconds network
         connectivity.
 
-        As it consumes device ressources, this feature will be automatically
+        As it consumes device resources, this feature will be automatically
         disabled after configured amount of time. It can be disabled manually calling
         disable_active_network_scan.
         """
@@ -776,8 +782,12 @@ class Network(CleepModule):
             )
 
         # send event
-        self.logger.debug("Network status changed: %s -> %s", previous_status, self.network_status)
         if previous_status is not None and previous_status != self.network_status[interface_name]["status"]:
+            self.logger.debug(
+                "Network status changed: %s -> %s",
+                previous_status,
+                self.network_status[interface_name],
+            )
             self.logger.debug(
                 'Wired interface "%s" status %s with ip "%s"',
                 interface_name,
@@ -808,9 +818,11 @@ class Network(CleepModule):
         )
 
         if self.dhcpcd.is_installed():
-            self.ip.restart_interface(interface_name)
+            restarted = self.ip.restart_interface(interface_name)
         else:
-            self.ifupdown.restart_interface(interface_name)
+            restarted = self.ifupdown.restart_interface(interface_name)
+        if not restarted:
+            raise CommandError("Unable to reconfigure wired interface")
 
     def save_wired_static_configuration(self, interface_name, ip_address, gateway, netmask, fallback):
         """
@@ -1014,7 +1026,7 @@ class Network(CleepModule):
             interface_name (string): interface to use to scan networks
 
         Returns:
-            dict: list of found wifi networks, also update internal wifi_networks variable for cache::
+            dict: list of found wifi networks (caller swaps into wifi_networks cache)::
 
                 {
                     network name (string): {
@@ -1064,9 +1076,6 @@ class Network(CleepModule):
                     "signallevel": None,
                 }
 
-        # refresh cache
-        self.wifi_networks[interface_name] = networks
-
         return networks
 
     def refresh_wifi_networks(self):
@@ -1093,8 +1102,8 @@ class Network(CleepModule):
             }
 
         """
-        self.wifi_networks = {}
-        self.wifi_network_names = []
+        wifi_networks = {}
+        wifi_network_names = []
 
         # get wifi adapters
         self.wifi_adapters = self.iw.get_adapters()
@@ -1103,20 +1112,30 @@ class Network(CleepModule):
         # get wifi interfaces and connected network
         self.wifi_interfaces = self.iwconfig.get_interfaces()
 
-        # scan networks for each interfaces
+        # scan networks for each interface into a local dict, then swap atomically
         for interface in self.wifi_interfaces:
-            # scan interface (update wifi_networks member)
             networks = self._scan_wifi_networks(interface)
+            wifi_networks[interface] = networks
+            wifi_network_names = wifi_network_names + list(set(networks) - set(wifi_network_names))
 
-            # save network names
-            self.wifi_network_names = self.wifi_network_names + list(set(networks) - set(self.wifi_network_names))
-
+        self.wifi_networks = wifi_networks
+        self.wifi_network_names = wifi_network_names
         self.last_wifi_networks_scan = int(time.time())
 
         self.logger.debug("Wifi networks: %s", self.wifi_networks)
         self.logger.debug("Wifi network names: %s", self.wifi_network_names)
 
         return self.wifi_networks
+
+    def _reconfigure_wifi_interface(self, interface_name):
+        """
+        Reconfigure wifi interface or raise on failure
+
+        Args:
+            interface_name (string): interface to reconfigure
+        """
+        if not self.wpacli.reconfigure_interface(interface_name):
+            raise CommandError("Unable to reconfigure wifi interface")
 
     def save_wifi_network_configuration(self, interface_name, network_name, encryption, password=None, hidden=False):
         """
@@ -1150,8 +1169,8 @@ class Network(CleepModule):
         if not self._add_wifi_network(network_name, encryption, password, hidden, interface=interface_name):
             raise CommandError("Unable to save network configuration")
 
-        # reconfigure interface
-        return self.wpacli.reconfigure_interface(interface_name)
+        self._reconfigure_wifi_interface(interface_name)
+        return True
 
     def delete_wifi_network_configuration(self, interface_name, network_name):
         """
@@ -1175,8 +1194,8 @@ class Network(CleepModule):
         if not self.wpasupplicantconf.delete_network(network_name, interface=interface_name):
             raise CommandError("Unable to delete network configuration")
 
-        # reconfigure interface
-        return self.wpacli.reconfigure_interface(interface_name)
+        self._reconfigure_wifi_interface(interface_name)
+        return True
 
     def update_wifi_network_password(self, interface_name, network_name, password):
         """
@@ -1213,13 +1232,14 @@ class Network(CleepModule):
                 interface=interface_name,
             ):
                 raise CommandError("Unable to update network password")
-            return self.wpacli.reconfigure_interface(interface_name)
+            self._reconfigure_wifi_interface(interface_name)
+            return True
 
         if not self.wpasupplicantconf.update_network_password(network_name, password, interface=interface_name):
             raise CommandError("Unable to update network password")
 
-        # reconfigure interface
-        return self.wpacli.reconfigure_interface(interface_name)
+        self._reconfigure_wifi_interface(interface_name)
+        return True
 
     def enable_wifi_network(self, interface_name, network_name):
         """
@@ -1243,8 +1263,8 @@ class Network(CleepModule):
         if not self.wpasupplicantconf.enable_network(network_name, interface=interface_name):
             raise CommandError("Unable to enable network")
 
-        # reconfigure interface
-        return self.wpacli.reconfigure_interface(interface_name)
+        self._reconfigure_wifi_interface(interface_name)
+        return True
 
     def disable_wifi_network(self, interface_name, network_name):
         """
@@ -1268,8 +1288,8 @@ class Network(CleepModule):
         if not self.wpasupplicantconf.disable_network(network_name, interface=interface_name):
             raise CommandError("Unable to disable network")
 
-        # reconfigure interface
-        return self.wpacli.reconfigure_interface(interface_name)
+        self._reconfigure_wifi_interface(interface_name)
+        return True
 
     def reconfigure_wifi_interface(self, interface_name):
         """
@@ -1293,5 +1313,5 @@ class Network(CleepModule):
             ]
         )
 
-        # reconfigure interface
-        return self.wpacli.reconfigure_interface(interface_name)
+        self._reconfigure_wifi_interface(interface_name)
+        return True

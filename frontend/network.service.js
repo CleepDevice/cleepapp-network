@@ -19,13 +19,19 @@ function($q, $rootScope, rpcService, cleepService) {
                 'gateway': gateway,
                 'netmask': netmask,
                 'fallback': fallback
-            }
+            },
+            30,
         );
     };
 
     self.saveWiredDhcpConfiguration = function(interface) {
         self.enableActiveNetworkScan();
-        return rpcService.sendCommand('save_wired_dhcp_configuration', 'network', {'interface_name':interface});
+        return rpcService.sendCommand(
+            'save_wired_dhcp_configuration',
+            'network',
+            {'interface_name': interface},
+            30,
+        );
     };
 
     self.saveWifiNetwork = function(interface, network, password, encryption, hidden) {
@@ -120,14 +126,9 @@ function($q, $rootScope, rpcService, cleepService) {
     };
 
     self.refreshWifiNetworks = function() {
-        var wifiNetworks = null;
         return rpcService.sendCommand('refresh_wifi_networks', 'network', null, 30)
-            .then(function(resp) {
-                //reload module config
-                return cleepService.reloadModuleConfig('network')
-            })
-            .then(function(config) {
-                return config;
+            .then(function() {
+                return cleepService.reloadModuleConfig('network');
             });
     };
 
