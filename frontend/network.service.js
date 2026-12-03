@@ -119,18 +119,6 @@ function($q, $rootScope, rpcService, cleepService) {
             });
     };
 
-    self.reconfigureWiredNetwork = function(interface) {
-        self.enableActiveNetworkScan();
-        return rpcService.sendCommand('reconfigure_wired_interface', 'network', {'interface_name': interface}, 30)
-            .then(function(resp) {
-                //reload module config
-                return cleepService.reloadModuleConfig('network');
-            })
-            .then(function(config) {
-                return config;
-            });
-    };
-
     self.refreshWifiNetworks = function() {
         var wifiNetworks = null;
         return rpcService.sendCommand('refresh_wifi_networks', 'network', null, 30)

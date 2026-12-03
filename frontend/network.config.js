@@ -358,7 +358,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
                 toast.loading('Connecting to network...');
 
                 // perform action
-                networkService.saveWifiNetwork(self.selectedNetwork.interface, self.selectedNetwork.network, self.wifiPassword, self.selectedNetwork.config.encryption)
+                networkService.saveWifiNetwork(self.selectedNetwork.interface, self.selectedNetwork.network, null, self.selectedNetwork.config.encryption)
                     .then(function(config) {
                         // update config
                         cleepService.reloadModuleConfig('network')
@@ -470,8 +470,8 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
          */
         self.$onInit = function() {
             self.wirelessButtons.push(
-                { label: 'Connect to hidden network', icon: 'wifi-plus', click: self.addHiddenWifiNetwork, color: 'md-primary' },
-                { label: 'Scan wifi networks', icon: 'wifi-sync', click: self.refreshWifiNetworks, color: 'md-primary' },
+                { label: 'Connect to hidden network', icon: 'wifi-plus', click: self.addHiddenWifiNetwork, style: 'md-raised md-primary' },
+                { label: 'Scan wifi networks', icon: 'wifi-sync', click: self.refreshWifiNetworks, style: 'md-raised md-primary' },
             );
 
             // load config
@@ -503,7 +503,7 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
 
                     // fill networks
                     self.wiredNetworks = [];
-                    self.wirelessNetworks = [];
+                    self.wirelessNetworks = {};
                     for (const network of self.config.networks) {
                         if (network.wifi) {
                             self.fillWifiNetwork(network)
@@ -536,8 +536,10 @@ function($rootScope, cleepService, networkService, toast, confirm, $mdDialog) {
 
             const connected = self.config.networkstatus[network.interface].status === 2;
             const label = self.getWifiLabel(network);
-            const secured = network.config.encryption === 'unsecured' 
-            const security = secured ? { icon: 'lock-open', tooltip: 'Insecured network' } : { icon: 'lock', tooltip : network.config.encryption + ' encryption' };
+            const unsecured = network.config.encryption === 'unsecured';
+            const security = unsecured
+                ? { icon: 'lock-open', tooltip: 'Unsecured network' }
+                : { icon: 'lock', tooltip: network.config.encryption + ' encryption' };
             const signalIcon = self.getWifiSignalLevelIcon(network.config.signallevel || 0);
             const interface = self.config.wifiinterfaces.length === 1 ? '' : ' (' + network.interface + ')';
 

@@ -1,20 +1,21 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-from cleep.libs.tests import session
-import unittest
-import logging
 import copy
+import logging
+import unittest
+from unittest.mock import MagicMock, Mock, patch
 
-from backend.network import Network
 from cleep.exception import (
+    CommandError,
+    CommandInfo,
     InvalidParameter,
     MissingParameter,
-    CommandError,
     Unauthorized,
-    CommandInfo,
 )
+from cleep.libs.tests import session
 from cleep.libs.tests.common import get_log_level
-from unittest.mock import Mock, patch, MagicMock
+
+from backend.network import Network
 
 LOG_LEVEL = get_log_level()
 
@@ -114,13 +115,11 @@ class TestNetwork(unittest.TestCase):
         self.session = session.TestSession(self)
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
 
         mock_time.time.return_value = 123
-        mock_iw.return_value.get_adapters.return_value = {
-            "adapter1": {"interface": "interface1", "network": None}
-        }
+        mock_iw.return_value.get_adapters.return_value = {"adapter1": {"interface": "interface1", "network": None}}
         mock_iwconfig.return_value.get_interfaces.return_value = {
             "interface1": self.IWCONFIG_INTERFACE1,
         }
@@ -270,9 +269,7 @@ class TestNetwork(unittest.TestCase):
         self.init_session(start_module=False)
         mock_cleepwificonf.return_value.exists.return_value = True
         self.module.refresh_wifi_networks = Mock()
-        self.module._load_bootstrap_wifi_conf = Mock(
-            side_effect=Exception("Test exception")
-        )
+        self.module._load_bootstrap_wifi_conf = Mock(side_effect=Exception("Test exception"))
 
         with patch("backend.network.os.path.exists", return_value=False):
             self.session.start_module(self.module)
@@ -283,9 +280,7 @@ class TestNetwork(unittest.TestCase):
 
     def test_configure_refresh_wifi_exception(self):
         self.init_session(start_module=False)
-        self.module.refresh_wifi_networks = Mock(
-            side_effect=Exception("Test exception")
-        )
+        self.module.refresh_wifi_networks = Mock(side_effect=Exception("Test exception"))
 
         self.session.start_module(self.module)
 
@@ -299,9 +294,7 @@ class TestNetwork(unittest.TestCase):
 
         self.module._on_start()
 
-        self.session.task_factory.create_task.assert_called_with(
-            1.0, self.module._check_network_connection
-        )
+        self.session.task_factory.create_task.assert_called_with(1.0, self.module._check_network_connection)
         mock_task.start.assert_called()
 
     def test_on_stop(self):
@@ -476,9 +469,7 @@ class TestNetwork(unittest.TestCase):
         self.module._load_cleep_wifi_conf()
 
         self.assertFalse(self.module.reconfigure_wifi_interface.called)
-        self.module.logger.error.assert_called_with(
-            "Unable to use config from %s", "cleepwifi.conf"
-        )
+        self.module.logger.error.assert_called_with("Unable to use config from %s", "cleepwifi.conf")
 
         mock_wpasupplicantconf.return_value.add_network.return_value = Mock()
         mock_cleepwificonf.return_value.exists.return_value = Mock()
@@ -495,9 +486,7 @@ class TestNetwork(unittest.TestCase):
         self.module.reconfigure_wifi_interface = Mock()
         self.module._add_wifi_network = Mock(return_value=True)
 
-        self.module._load_bootstrap_wifi_conf(
-            config, encrypt_password=True, source="cleep-network.json"
-        )
+        self.module._load_bootstrap_wifi_conf(config, encrypt_password=True, source="cleep-network.json")
 
         self.module._add_wifi_network.assert_called_with(
             "network2",
@@ -713,9 +702,7 @@ class TestNetwork(unittest.TestCase):
             }
         }
 
-        config = self.module._get_network_config_from_dhcpcd(
-            ["interface1", "interface3", "interface2"]
-        )
+        config = self.module._get_network_config_from_dhcpcd(["interface1", "interface3", "interface2"])
         logging.debug("Config: %s" % config)
 
         self.assertDictEqual(
@@ -924,9 +911,7 @@ class TestNetwork(unittest.TestCase):
 
     def test_check_network_connection_connected_to_wifi(self):
         self.init_session()
-        mock_iwconfig.return_value.get_interfaces.return_value = {
-            "interface1": {"network": "network1"}
-        }
+        mock_iwconfig.return_value.get_interfaces.return_value = {"interface1": {"network": "network1"}}
         mock_netifaces.interfaces = Mock(return_value=["interface1", "lo"])
         ifaddresses = {
             2: [{"addr": "127.0.0.1"}],
@@ -996,9 +981,7 @@ class TestNetwork(unittest.TestCase):
 
     def test_check_network_connection_optimized(self):
         self.init_session()
-        mock_iwconfig.return_value.get_interfaces.return_value = {
-            "interface1": {"network": "network1"}
-        }
+        mock_iwconfig.return_value.get_interfaces.return_value = {"interface1": {"network": "network1"}}
         mock_netifaces.interfaces = Mock(return_value=["interface1", "lo"])
         ifaddresses = {
             2: [{"addr": "127.0.0.1"}],
@@ -1141,24 +1124,18 @@ class TestNetwork(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.reconfigure_wired_interface("")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.reconfigure_wired_interface(123)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
 
     def test_save_wired_static_interface_static_with_dhcpcd(self):
         self.init_session()
         mock_dhcpcdconf.return_value.is_installed.return_value = True
         self.module.reconfigure_wired_interface = Mock()
 
-        self.module.save_wired_static_configuration(
-            "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False
-        )
+        self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False)
 
         mock_dhcpcdconf.return_value.delete_interface.assert_called_with("interface1")
         mock_dhcpcdconf.return_value.add_static_interface.assert_called_with(
@@ -1174,9 +1151,7 @@ class TestNetwork(unittest.TestCase):
         mock_dhcpcdconf.return_value.is_installed.return_value = True
         self.module.reconfigure_wired_interface = Mock()
 
-        self.module.save_wired_static_configuration(
-            "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", True
-        )
+        self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", True)
 
         mock_dhcpcdconf.return_value.delete_interface.assert_called_with("interface1")
         self.assertFalse(mock_dhcpcdconf.return_value.add_static_interface.called)
@@ -1195,9 +1170,7 @@ class TestNetwork(unittest.TestCase):
         # add_static_interface failed
         mock_dhcpcdconf.return_value.add_static_interface.return_value = False
         with self.assertRaises(CommandError) as cm:
-            self.module.save_wired_static_configuration(
-                "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False
-            )
+            self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False)
         self.assertEqual(str(cm.exception), "Unable to save configuration")
         self.module.logger.error.assert_called_with(
             "Unable to save wired static configuration (dhcpcd): unable to add interface %s", "interface1"
@@ -1207,9 +1180,7 @@ class TestNetwork(unittest.TestCase):
         # add_fallback_interface failed
         mock_dhcpcdconf.return_value.add_fallback_interface.return_value = False
         with self.assertRaises(CommandError) as cm:
-            self.module.save_wired_static_configuration(
-                "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", True
-            )
+            self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", True)
         self.assertEqual(str(cm.exception), "Unable to save configuration")
         self.module.logger.error.assert_called_with(
             "Unable to save wired fallback configuration (dhcpcd): unable to add interface %s", "interface1"
@@ -1223,13 +1194,9 @@ class TestNetwork(unittest.TestCase):
         mock_dhcpcdconf.return_value.is_installed.return_value = False
         self.module.reconfigure_wired_interface = Mock()
 
-        self.module.save_wired_static_configuration(
-            "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False
-        )
+        self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False)
 
-        mock_etcnetworkinterfaces.return_value.delete_interface.assert_called_with(
-            "interface1"
-        )
+        mock_etcnetworkinterfaces.return_value.delete_interface.assert_called_with("interface1")
         mock_etcnetworkinterfaces.return_value.add_static_interface.assert_called_with(
             "interface1",
             mock_etcnetworkinterfaces.OPTION_HOTPLUG,
@@ -1248,13 +1215,9 @@ class TestNetwork(unittest.TestCase):
         mock_dhcpcdconf.return_value.is_installed.return_value = False
         self.module.reconfigure_wired_interface = Mock()
 
-        self.module.save_wired_static_configuration(
-            "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", True
-        )
+        self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", True)
 
-        mock_etcnetworkinterfaces.return_value.delete_interface.assert_called_with(
-            "interface1"
-        )
+        mock_etcnetworkinterfaces.return_value.delete_interface.assert_called_with("interface1")
         mock_etcnetworkinterfaces.return_value.add_static_interface.assert_called_with(
             "interface1",
             mock_etcnetworkinterfaces.OPTION_HOTPLUG,
@@ -1274,16 +1237,12 @@ class TestNetwork(unittest.TestCase):
         # add_static_interface failed
         mock_etcnetworkinterfaces.return_value.add_static_interface.return_value = False
         with self.assertRaises(CommandError) as cm:
-            self.module.save_wired_static_configuration(
-                "interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False
-            )
+            self.module.save_wired_static_configuration("interface1", "192.168.1.1", "1.1.1.1", "255.255.255.1", False)
         self.assertEqual(str(cm.exception), "Unable to save configuration")
         self.module.logger.error.assert_called_with(
             "Unable to save wired static configuration (interfaces): unable to add interface %s", "interface1"
         )
-        mock_etcnetworkinterfaces.return_value.add_static_interface.return_value = (
-            Mock()
-        )
+        mock_etcnetworkinterfaces.return_value.add_static_interface.return_value = Mock()
 
         mock_dhcpcdconf.return_value.is_installed.return_value = Mock()
 
@@ -1291,90 +1250,48 @@ class TestNetwork(unittest.TestCase):
         self.init_session()
 
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wired_static_configuration(
-                None, "1.1.1.1", "2.2.2.2", "3.3.3.3", False
-            )
+            self.module.save_wired_static_configuration(None, "1.1.1.1", "2.2.2.2", "3.3.3.3", False)
         self.assertEqual(str(cm.exception), 'Parameter "interface_name" is missing')
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "interface", None, "2.2.2.2", "3.3.3.3", False
-            )
+            self.module.save_wired_static_configuration("interface", None, "2.2.2.2", "3.3.3.3", False)
         self.assertEqual(str(cm.exception), 'Parameter "ip_address" is missing')
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "interface", "1.1.1.1", None, "3.3.3.3", False
-            )
+            self.module.save_wired_static_configuration("interface", "1.1.1.1", None, "3.3.3.3", False)
         self.assertEqual(str(cm.exception), 'Parameter "gateway" is missing')
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "interface", "1.1.1.1", "2.2.2.2", None, False
-            )
+            self.module.save_wired_static_configuration("interface", "1.1.1.1", "2.2.2.2", None, False)
         self.assertEqual(str(cm.exception), 'Parameter "netmask" is missing')
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "interface", "1.1.1.1", "2.2.2.2", "3.3.3.3", None
-            )
+            self.module.save_wired_static_configuration("interface", "1.1.1.1", "2.2.2.2", "3.3.3.3", None)
         self.assertEqual(str(cm.exception), 'Parameter "fallback" is missing')
 
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "", "1.1.1.1", "2.2.2.2", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+            self.module.save_wired_static_configuration("", "1.1.1.1", "2.2.2.2", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                123, "1.1.1.1", "2.2.2.2", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+            self.module.save_wired_static_configuration(123, "1.1.1.1", "2.2.2.2", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0", "", "2.2.2.2", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "ip_address" is invalid (specified="")'
-        )
+            self.module.save_wired_static_configuration("0.0.0.0", "", "2.2.2.2", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "ip_address" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0", 123, "2.2.2.2", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "ip_address" must be of type "str"'
-        )
+            self.module.save_wired_static_configuration("0.0.0.0", 123, "2.2.2.2", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "ip_address" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0", "1.1.1.1", "", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "gateway" is invalid (specified="")'
-        )
+            self.module.save_wired_static_configuration("0.0.0.0", "1.1.1.1", "", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "gateway" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0", "1.1.1.1", 123, "3.3.3.3", False
-            )
+            self.module.save_wired_static_configuration("0.0.0.0", "1.1.1.1", 123, "3.3.3.3", False)
         self.assertEqual(str(cm.exception), 'Parameter "gateway" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0.", "1.1.1.1", "2.2.2.2", "", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "netmask" is invalid (specified="")'
-        )
+            self.module.save_wired_static_configuration("0.0.0.0.", "1.1.1.1", "2.2.2.2", "", False)
+        self.assertEqual(str(cm.exception), 'Parameter "netmask" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0.", "1.1.1.1", "2.2.2.2", 123, False
-            )
+            self.module.save_wired_static_configuration("0.0.0.0.", "1.1.1.1", "2.2.2.2", 123, False)
         self.assertEqual(str(cm.exception), 'Parameter "netmask" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "0.0.0.0.", "1.1.1.1", "2.2.2.2", "3.3.3.3", 123
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "fallback" must be of type "bool"'
-        )
+            self.module.save_wired_static_configuration("0.0.0.0.", "1.1.1.1", "2.2.2.2", "3.3.3.3", 123)
+        self.assertEqual(str(cm.exception), 'Parameter "fallback" must be of type "bool"')
 
     def test_save_wired_dhcp_configuration_with_dhcpcd(self):
         self.init_session()
@@ -1395,13 +1312,10 @@ class TestNetwork(unittest.TestCase):
 
         self.module.save_wired_dhcp_configuration("interface1")
 
-        mock_etcnetworkinterfaces.return_value.delete_interface.assert_called_with(
-            "interface1"
-        )
+        mock_etcnetworkinterfaces.return_value.delete_interface.assert_called_with("interface1")
         mock_etcnetworkinterfaces.return_value.add_dhcp_interface.assert_called_with(
             "interface1",
-            mock_etcnetworkinterfaces.OPTION_AUTO
-            + mock_etcnetworkinterfaces.OPTION_HOTPLUG,
+            mock_etcnetworkinterfaces.OPTION_AUTO + mock_etcnetworkinterfaces.OPTION_HOTPLUG,
         )
         self.module.reconfigure_wired_interface.assert_called_with("interface1")
 
@@ -1427,25 +1341,15 @@ class TestNetwork(unittest.TestCase):
         self.init_session()
 
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wired_static_configuration(
-                None, "1.1.1.1", "2.2.2.2", "3.3.3.3", False
-            )
+            self.module.save_wired_static_configuration(None, "1.1.1.1", "2.2.2.2", "3.3.3.3", False)
         self.assertEqual(str(cm.exception), 'Parameter "interface_name" is missing')
 
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                "", "1.1.1.1", "2.2.2.2", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+            self.module.save_wired_static_configuration("", "1.1.1.1", "2.2.2.2", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wired_static_configuration(
-                123, "1.1.1.1", "2.2.2.2", "3.3.3.3", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+            self.module.save_wired_static_configuration(123, "1.1.1.1", "2.2.2.2", "3.3.3.3", False)
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
 
     def test_check_wifi_interface_status_connected(self):
         self.init_session()
@@ -1844,9 +1748,7 @@ class TestNetwork(unittest.TestCase):
         self.init_session()
         mock_wpasupplicantconf.return_value.get_configuration.return_value = None
         mock_wpasupplicantconf.return_value.has_config.return_value = True
-        self.module.cleep_filesystem.read_data = Mock(
-            return_value=["ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev\n"]
-        )
+        self.module.cleep_filesystem.read_data = Mock(return_value=["ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev\n"])
         self.module.cleep_filesystem.write_data = Mock(return_value=True)
 
         self.module.save_wifi_network_configuration(
@@ -1904,9 +1806,7 @@ class TestNetwork(unittest.TestCase):
             )
         self.assertEqual(str(cm.exception), 'Parameter "network_name" is missing')
         with self.assertRaises(MissingParameter) as cm:
-            self.module.save_wifi_network_configuration(
-                "interface1", "network1", None, "password", False
-            )
+            self.module.save_wifi_network_configuration("interface1", "network1", None, "password", False)
         self.assertEqual(str(cm.exception), 'Parameter "encryption" is missing')
 
         with self.assertRaises(InvalidParameter) as cm:
@@ -1917,9 +1817,7 @@ class TestNetwork(unittest.TestCase):
                 "password",
                 False,
             )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.save_wifi_network_configuration(
                 123,
@@ -1928,9 +1826,7 @@ class TestNetwork(unittest.TestCase):
                 "password",
                 False,
             )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.save_wifi_network_configuration(
                 "interface1",
@@ -1939,9 +1835,7 @@ class TestNetwork(unittest.TestCase):
                 "password",
                 False,
             )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.save_wifi_network_configuration(
                 "interface1",
@@ -1950,32 +1844,20 @@ class TestNetwork(unittest.TestCase):
                 "password",
                 False,
             )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wifi_network_configuration(
-                "interface1", "network1", "dummy", "password", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "encryption" is invalid (specified="dummy")'
-        )
+            self.module.save_wifi_network_configuration("interface1", "network1", "dummy", "password", False)
+        self.assertEqual(str(cm.exception), 'Parameter "encryption" is invalid (specified="dummy")')
         with self.assertRaises(InvalidParameter) as cm:
-            self.module.save_wifi_network_configuration(
-                "interface1", "network1", 123, "password", False
-            )
-        self.assertEqual(
-            str(cm.exception), 'Parameter "encryption" must be of type "str"'
-        )
+            self.module.save_wifi_network_configuration("interface1", "network1", 123, "password", False)
+        self.assertEqual(str(cm.exception), 'Parameter "encryption" must be of type "str"')
 
     def test_delete_wifi_network(self):
         self.init_session()
 
         self.module.delete_wifi_network_configuration("interface1", "network1")
 
-        mock_wpasupplicantconf.return_value.delete_network.assert_called_with(
-            "network1", interface="interface1"
-        )
+        mock_wpasupplicantconf.return_value.delete_network.assert_called_with("network1", interface="interface1")
         mock_wpacli.return_value.reconfigure_interface.assert_called_with("interface1")
 
     def test_delete_wifi_network_failed(self):
@@ -2000,32 +1882,22 @@ class TestNetwork(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.delete_wifi_network_configuration("", "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.delete_wifi_network_configuration(123, "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.delete_wifi_network_configuration("interface1", "")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.delete_wifi_network_configuration("interface1", 123)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" must be of type "str"')
 
     def test_update_wifi_network_password(self):
         self.init_session()
         self.module._is_wpa3_network = Mock(return_value=False)
 
-        self.module.update_wifi_network_password(
-            "interface1", "network1", "newpassword"
-        )
+        self.module.update_wifi_network_password("interface1", "network1", "newpassword")
 
         mock_wpasupplicantconf.return_value.update_network_password.assert_called_with(
             "network1", "newpassword", interface="interface1"
@@ -2043,19 +1915,11 @@ class TestNetwork(unittest.TestCase):
         mock_wpasupplicantconf.return_value.delete_network.return_value = True
         self.module._add_wpa3_network = Mock(return_value=True)
 
-        self.module.update_wifi_network_password(
-            "interface1", "network1", "newpassword"
-        )
+        self.module.update_wifi_network_password("interface1", "network1", "newpassword")
 
-        mock_wpasupplicantconf.return_value.delete_network.assert_called_with(
-            "network1", interface="interface1"
-        )
-        self.module._add_wpa3_network.assert_called_with(
-            "network1", "newpassword", hidden=False, interface="interface1"
-        )
-        self.assertFalse(
-            mock_wpasupplicantconf.return_value.update_network_password.called
-        )
+        mock_wpasupplicantconf.return_value.delete_network.assert_called_with("network1", interface="interface1")
+        self.module._add_wpa3_network.assert_called_with("network1", "newpassword", hidden=False, interface="interface1")
+        self.assertFalse(mock_wpasupplicantconf.return_value.update_network_password.called)
         mock_wpacli.return_value.reconfigure_interface.assert_called_with("interface1")
 
     def test_update_wifi_network_password_failed(self):
@@ -2064,9 +1928,7 @@ class TestNetwork(unittest.TestCase):
         mock_wpasupplicantconf.return_value.update_network_password.return_value = False
 
         with self.assertRaises(CommandError) as cm:
-            self.module.update_wifi_network_password(
-                "interface1", "network1", "newpassword"
-            )
+            self.module.update_wifi_network_password("interface1", "network1", "newpassword")
         self.assertEqual(str(cm.exception), "Unable to update network password")
 
         mock_wpasupplicantconf.return_value.update_network_password = Mock()
@@ -2086,43 +1948,29 @@ class TestNetwork(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.update_wifi_network_password("", "network1", "newpassword")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.update_wifi_network_password(123, "network1", "newpassword")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.update_wifi_network_password("interface1", "", "newpassword")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.update_wifi_network_password("interface1", 123, "newpassword")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.update_wifi_network_password("interface1", "network1", "")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "password" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "password" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.update_wifi_network_password("interface1", "network1", 123)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "password" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "password" must be of type "str"')
 
     def test_enable_wifi_network(self):
         self.init_session()
 
         self.module.enable_wifi_network("interface1", "network1")
 
-        mock_wpasupplicantconf.return_value.enable_network.assert_called_with(
-            "network1", interface="interface1"
-        )
+        mock_wpasupplicantconf.return_value.enable_network.assert_called_with("network1", interface="interface1")
         mock_wpacli.return_value.reconfigure_interface.assert_called_with("interface1")
 
     def test_enable_wifi_network_failed(self):
@@ -2147,33 +1995,23 @@ class TestNetwork(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.enable_wifi_network("", "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.enable_wifi_network(123, "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.enable_wifi_network("interface1", "")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.enable_wifi_network("interface1", 123)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" must be of type "str"')
 
     def test_disable_wifi_network(self):
         self.init_session()
 
         self.module.disable_wifi_network("interface1", "network1")
 
-        mock_wpasupplicantconf.return_value.disable_network.assert_called_with(
-            "network1", interface="interface1"
-        )
+        mock_wpasupplicantconf.return_value.disable_network.assert_called_with("network1", interface="interface1")
         mock_wpacli.return_value.reconfigure_interface.assert_called_with("interface1")
 
     def test_disable_wifi_network_failed(self):
@@ -2198,24 +2036,16 @@ class TestNetwork(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.disable_wifi_network("", "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.disable_wifi_network(123, "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.disable_wifi_network("interface1", "")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.disable_wifi_network("interface1", 123)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "network_name" must be of type "str"'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "network_name" must be of type "str"')
 
     def test_reconfigure_wifi_interface(self):
         self.init_session()
@@ -2263,14 +2093,166 @@ class TestNetwork(unittest.TestCase):
 
         with self.assertRaises(InvalidParameter) as cm:
             self.module.disable_wifi_network("", "network1")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" is invalid (specified="")')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.disable_wifi_network(123, "network1")
+        self.assertEqual(str(cm.exception), 'Parameter "interface_name" must be of type "str"')
+
+    def test_configure_creates_default_wpa_config(self):
+        self.init_session(start_module=False)
+        mock_wpasupplicantconf.return_value.has_config.return_value = False
+
+        self.module._configure()
+
+        mock_wpasupplicantconf.return_value.save_default_config.assert_called()
+
+    def test_on_start_sets_country_on_interfaces(self):
+        self.init_session(start_module=False)
+        self.module.refresh_wifi_networks = Mock()
+        self.module._get_bootstrap_wifi_configuration = Mock(return_value=None)
+        self.module.rfkill.is_installed = Mock(return_value=False)
+        self.module.wifi_interfaces = {"wlan0": {"network": None}}
+        mock_wpasupplicantconf.return_value.has_config.return_value = False
+        mock_wpasupplicantconf.return_value.has_country.return_value = False
+        mock_task = Mock()
+        self.session.task_factory.create_task = Mock(return_value=mock_task)
+        self.session.add_mock_command(self.session.make_mock_command("get_country", {"alpha2": "FR"}))
+
+        self.module._on_start()
+
+        mock_wpasupplicantconf.return_value.save_default_config.assert_called_with(interface="wlan0")
+        mock_wpasupplicantconf.return_value.set_country_alpha2.assert_called_with("FR")
+        mock_wpacli.return_value.reconfigure_interface.assert_called_with("wlan0")
+
+    def test_get_allowed_encryptions_includes_wpa3(self):
+        self.init_session()
+
+        encryptions = self.module._get_allowed_encryptions()
+
+        self.assertIn(Network.ENCRYPTION_TYPE_WPA3, encryptions)
+        self.assertIn("wpa2", encryptions)
+
+    def test_wpa_supplicant_path(self):
+        self.init_session()
+
         self.assertEqual(
-            str(cm.exception), 'Parameter "interface_name" must be of type "str"'
+            self.module._wpa_supplicant_path(),
+            "/etc/wpa_supplicant/wpa_supplicant.conf",
         )
+        self.assertEqual(
+            self.module._wpa_supplicant_path("wlan0"),
+            "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf",
+        )
+
+    def test_is_wpa3_network(self):
+        self.init_session()
+        conf = [
+            "ctrl_interface=DIR=/var/run/wpa_supplicant\n",
+            "network={\n",
+            '\tssid="other"\n',
+            "\tkey_mgmt=WPA-PSK\n",
+            "}\n",
+            "network={\n",
+            '\tssid="myssid"\n',
+            "\tkey_mgmt=SAE\n",
+            '\tpsk="secret"\n',
+            "}\n",
+        ]
+        self.module.cleep_filesystem.read_data = Mock(return_value=conf)
+
+        self.assertTrue(self.module._is_wpa3_network("myssid", "wlan0"))
+        self.assertFalse(self.module._is_wpa3_network("other", "wlan0"))
+        self.assertFalse(self.module._is_wpa3_network("missing", "wlan0"))
+
+    def test_is_wpa3_network_invalid_content(self):
+        self.init_session()
+        self.module.cleep_filesystem.read_data = Mock(return_value=None)
+        self.assertFalse(self.module._is_wpa3_network("myssid"))
+
+        self.module.cleep_filesystem.read_data = Mock(return_value="not-a-list")
+        self.assertFalse(self.module._is_wpa3_network("myssid"))
+
+    def test_add_wpa3_network(self):
+        self.init_session()
+        mock_wpasupplicantconf.return_value.get_configuration.return_value = None
+        mock_wpasupplicantconf.return_value.has_config.return_value = True
+        self.module.cleep_filesystem.read_data = Mock(return_value=["ctrl=1\n"])
+        self.module.cleep_filesystem.write_data = Mock(return_value=True)
+
+        self.assertTrue(self.module._add_wpa3_network("myssid", "secret", hidden=True, interface="wlan0"))
+
+        written = self.module.cleep_filesystem.write_data.call_args[0][1]
+        self.assertIn('ssid="myssid"', written)
+        self.assertIn("key_mgmt=SAE", written)
+        self.assertIn("scan_ssid=1", written)
+
+    def test_add_wpa3_network_exceptions(self):
+        self.init_session()
+
+        with self.assertRaises(MissingParameter):
+            self.module._add_wpa3_network(None, "secret")
+        with self.assertRaises(MissingParameter):
+            self.module._add_wpa3_network("myssid", None)
+
+        mock_wpasupplicantconf.return_value.get_configuration.return_value = {"network": "myssid"}
+        with self.assertRaises(InvalidParameter):
+            self.module._add_wpa3_network("myssid", "secret")
+
+        mock_wpasupplicantconf.return_value.get_configuration.return_value = None
+        mock_wpasupplicantconf.return_value.has_config.return_value = False
+        self.module.cleep_filesystem.read_data = Mock(return_value=None)
+        self.assertFalse(self.module._add_wpa3_network("myssid", "secret"))
+        mock_wpasupplicantconf.return_value.save_default_config.assert_called()
+
+    def test_scan_wifi_networks_marks_wpa3(self):
+        self.init_session()
+        mock_wpasupplicantconf.return_value.get_configurations.return_value = {
+            "interface1": {
+                "network1": {
+                    "network": "network1",
+                    "hidden": False,
+                    "encryption": "wpa2",
+                    "disabled": False,
+                },
+                "hidden1": {
+                    "network": "hidden1",
+                    "hidden": True,
+                    "encryption": "wpa2",
+                    "disabled": False,
+                },
+            },
+        }
+        mock_iwlist.return_value.get_networks.return_value = {
+            "network1": dict(self.IWLIST_NETWORK1),
+        }
+        self.module._is_wpa3_network = Mock(side_effect=lambda name, iface: name in ("network1", "hidden1"))
+
+        networks = self.module._scan_wifi_networks("interface1")
+
+        self.assertEqual(networks["network1"]["encryption"], Network.ENCRYPTION_TYPE_WPA3)
+        self.assertEqual(networks["hidden1"]["encryption"], Network.ENCRYPTION_TYPE_WPA3)
+        self.assertTrue(networks["hidden1"]["hidden"])
+
+    def test_update_wifi_network_password_wpa3_failures(self):
+        self.init_session()
+        self.module._is_wpa3_network = Mock(return_value=True)
+
+        mock_wpasupplicantconf.return_value.get_configuration.return_value = None
+        with self.assertRaises(CommandError):
+            self.module.update_wifi_network_password("interface1", "network1", "newpassword")
+
+        mock_wpasupplicantconf.return_value.get_configuration.return_value = {
+            "network": "network1",
+            "hidden": False,
+        }
+        mock_wpasupplicantconf.return_value.delete_network.return_value = False
+        with self.assertRaises(CommandError):
+            self.module.update_wifi_network_password("interface1", "network1", "newpassword")
+
+        mock_wpasupplicantconf.return_value.delete_network.return_value = True
+        self.module._add_wpa3_network = Mock(return_value=False)
+        with self.assertRaises(CommandError):
+            self.module.update_wifi_network_password("interface1", "network1", "newpassword")
 
 
 if __name__ == "__main__":

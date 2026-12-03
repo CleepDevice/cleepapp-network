@@ -23,17 +23,17 @@
                         <md-input-container class="md-block" flex-gt-sm>
                             <label>Network name</label>
                             <input type="text" ng-model="$ctrl.dialogData.network">
-                        </md>
+                        </md-input-container>
                     </div>
 
                     <!-- encryption -->
                     <div layout="row">
                         <md-input-container class="md-block" flex-gt-sm>
-                            <label>Network name</label>
+                            <label>Encryption</label>
                             <md-select ng-model="$ctrl.dialogData.encryption">
                                 <md-option ng-repeat="encryption in $ctrl.encryptions" value="{{encryption.value}}">{{encryption.label}}</md-option>
                             </md-select>
-                        </md>
+                        </md-input-container>
                     </div>
 
                     <!-- password -->

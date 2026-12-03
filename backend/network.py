@@ -1,25 +1,26 @@
-# !/usr/bin/env python
-#  -*- coding: utf-8 -*-
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
 
-import time
 import copy
 import os
 import re
+import time
+
 import netifaces
-from cleep.exception import CommandError, InvalidParameter, MissingParameter
 from cleep.core import CleepModule
-from cleep.libs.configs.wpasupplicantconf import WpaSupplicantConf
-from cleep.libs.configs.dhcpcdconf import DhcpcdConf
-from cleep.libs.configs.etcnetworkinterfaces import EtcNetworkInterfaces
+from cleep.exception import CommandError, InvalidParameter, MissingParameter
 from cleep.libs.commands.ifconfig import Ifconfig
-from cleep.libs.commands.iw import Iw
-from cleep.libs.commands.ip import Ip
-from cleep.libs.commands.iwlist import Iwlist
-from cleep.libs.commands.iwconfig import Iwconfig
 from cleep.libs.commands.ifupdown import Ifupdown
+from cleep.libs.commands.ip import Ip
+from cleep.libs.commands.iw import Iw
+from cleep.libs.commands.iwconfig import Iwconfig
+from cleep.libs.commands.iwlist import Iwlist
 from cleep.libs.commands.rfkill import Rfkill
 from cleep.libs.commands.wpacli import Wpacli
 from cleep.libs.configs.cleepwificonf import CleepWifiConf
+from cleep.libs.configs.dhcpcdconf import DhcpcdConf
+from cleep.libs.configs.etcnetworkinterfaces import EtcNetworkInterfaces
+from cleep.libs.configs.wpasupplicantconf import WpaSupplicantConf
 
 __all__ = ["Network"]
 
@@ -49,9 +50,7 @@ class Network(CleepModule):
     MODULE_CATEGORY = "APPLICATION"
     MODULE_DEPS = []
     MODULE_DESCRIPTION = "Configure how your device connect to your network"
-    MODULE_LONGDESCRIPTION = (
-        "Application that helps you to configure device network connection"
-    )
+    MODULE_LONGDESCRIPTION = "Application that helps you to configure device network connection"
     MODULE_URL = None
     MODULE_TAGS = ["wireless", "wifi", "ethernet"]
     MODULE_COUNTRY = None
@@ -150,9 +149,7 @@ class Network(CleepModule):
         if add_country_for_interfaces:
             resp = self.send_command("get_country", "parameters")
             if not resp.error:
-                self.logger.info(
-                    'Set country "%s" to wpasupplicant files', resp.data["alpha2"]
-                )
+                self.logger.info('Set country "%s" to wpasupplicant files', resp.data["alpha2"])
                 self.wpasupplicantconf.set_country_alpha2(resp.data["alpha2"])
 
             for interface_name in add_country_for_interfaces:
@@ -164,9 +161,7 @@ class Network(CleepModule):
             source, conf, encrypt_password, cleanup = bootstrap
             self.logger.info("%s file found. Load wifi config", source)
             try:
-                self._load_bootstrap_wifi_conf(
-                    conf, encrypt_password=encrypt_password, source=source
-                )
+                self._load_bootstrap_wifi_conf(conf, encrypt_password=encrypt_password, source=source)
             except Exception:
                 self.logger.exception("Error loading %s file:", source)
                 self.crash_report.report_exception()
@@ -309,14 +304,8 @@ class Network(CleepModule):
         Returns:
             bool: True if network added
         """
-        if (
-            encryption == Network.ENCRYPTION_TYPE_WPA3
-            and Network.ENCRYPTION_TYPE_WPA3
-            not in WpaSupplicantConf.ENCRYPTION_TYPES
-        ):
-            return self._add_wpa3_network(
-                network_name, password, hidden=hidden, interface=interface
-            )
+        if encryption == Network.ENCRYPTION_TYPE_WPA3 and Network.ENCRYPTION_TYPE_WPA3 not in WpaSupplicantConf.ENCRYPTION_TYPES:
+            return self._add_wpa3_network(network_name, password, hidden=hidden, interface=interface)
 
         return self.wpasupplicantconf.add_network(
             network_name,
@@ -387,10 +376,7 @@ class Network(CleepModule):
         found_encryption = cleep_conf["encryption"]
         self.logger.debug("Wifi networks: %s", self.wifi_networks)
         for interface_name, networks in self.wifi_networks.items():
-            if (
-                cleep_conf["network"] in networks
-                and not networks[cleep_conf["network"]]["configured"]
-            ):
+            if cleep_conf["network"] in networks and not networks[cleep_conf["network"]]["configured"]:
                 self.logger.debug('Interface "%s" found', interface_name)
                 found_interface = interface_name
                 # Scan often reports WPA2 for WPA3 APs; keep file encryption for WPA3
@@ -447,9 +433,7 @@ class Network(CleepModule):
         # gather network data
         if self.dhcpcd.is_installed():
             # dhcpcd is installed (>=stretch), use dhcpcd.conf infos
-            configured_interfaces = self._get_network_config_from_dhcpcd(
-                current_status.keys()
-            )
+            configured_interfaces = self._get_network_config_from_dhcpcd(current_status.keys())
         else:
             # dhcpcd is not installed (<=jessie), use /etc/network/interfaces conf file
             configured_interfaces = self._get_network_config_from_network_interfaces()
@@ -468,9 +452,7 @@ class Network(CleepModule):
                         "interface": interface_name,
                         "wifi": False,
                         "config": configured_interface,
-                        "status": current_status[interface_name]
-                        if interface_name in current_status
-                        else None,
+                        "status": current_status[interface_name] if interface_name in current_status else None,
                     }
                 )
 
@@ -485,9 +467,7 @@ class Network(CleepModule):
                         "interface": interface_name,
                         "wifi": True,
                         "config": network,
-                        "status": current_status[interface_name]
-                        if interface_name in current_status
-                        else None,
+                        "status": current_status[interface_name] if interface_name in current_status else None,
                     }
                 )
 
@@ -563,9 +543,7 @@ class Network(CleepModule):
                 )
             else:
                 # interface has no configuration, set mode has dhcp
-                configured_interfaces[interface_name].update(
-                    {"mode": self.etcnetworkinterfaces.MODE_DHCP}
-                )
+                configured_interfaces[interface_name].update({"mode": self.etcnetworkinterfaces.MODE_DHCP})
 
             # fill config with wifi config
             if interface_name in self.wifi_interfaces:
@@ -798,11 +776,8 @@ class Network(CleepModule):
             )
 
         # send event
-        self.logger.debug("======> %s %s", previous_status, self.network_status)
-        if (
-            previous_status is not None
-            and previous_status != self.network_status[interface_name]["status"]
-        ):
+        self.logger.debug("Network status changed: %s -> %s", previous_status, self.network_status)
+        if previous_status is not None and previous_status != self.network_status[interface_name]["status"]:
             self.logger.debug(
                 'Wired interface "%s" status %s with ip "%s"',
                 interface_name,
@@ -837,9 +812,7 @@ class Network(CleepModule):
         else:
             self.ifupdown.restart_interface(interface_name)
 
-    def save_wired_static_configuration(
-        self, interface_name, ip_address, gateway, netmask, fallback
-    ):
+    def save_wired_static_configuration(self, interface_name, ip_address, gateway, netmask, fallback):
         """
         Save wired static configuration
 
@@ -870,18 +843,14 @@ class Network(CleepModule):
 
             # add new configuration
             if not fallback:
-                if not self.dhcpcd.add_static_interface(
-                    interface_name, ip_address, gateway, netmask
-                ):
+                if not self.dhcpcd.add_static_interface(interface_name, ip_address, gateway, netmask):
                     self.logger.error(
                         "Unable to save wired static configuration (dhcpcd): unable to add interface %s",
                         interface_name,
                     )
                     raise CommandError("Unable to save configuration")
             else:
-                if not self.dhcpcd.add_fallback_interface(
-                    interface_name, ip_address, gateway, netmask
-                ):
+                if not self.dhcpcd.add_fallback_interface(interface_name, ip_address, gateway, netmask):
                     self.logger.error(
                         "Unable to save wired fallback configuration (dhcpcd): unable to add interface %s",
                         interface_name,
@@ -976,16 +945,10 @@ class Network(CleepModule):
         self.logger.trace("Wifi interface status (from wpacli): %s", current_status)
 
         # convert to network status
-        if (
-            current_status["state"] == Wpacli.STATE_COMPLETED
-            and current_status["ipaddress"] is not None
-        ):
+        if current_status["state"] == Wpacli.STATE_COMPLETED and current_status["ipaddress"] is not None:
             # wait before setting connected status while ip is not attributed (can take sometime to get ip)
             wifi_status = self.STATUS_CONNECTED
-        elif (
-            current_status["state"] == Wpacli.STATE_COMPLETED
-            and current_status["ipaddress"] is None
-        ):
+        elif current_status["state"] == Wpacli.STATE_COMPLETED and current_status["ipaddress"] is None:
             # connection is completed but there is no ip yet
             wifi_status = self.STATUS_CONNECTING
         elif current_status["state"] in (
@@ -1006,10 +969,7 @@ class Network(CleepModule):
 
         # force status to invalid password because network try to connect again after a while
         # and we want to keep status that password was invalid
-        if (
-            old_status == self.STATUS_WIFI_INVALID_PASSWORD
-            and wifi_status == self.STATUS_CONNECTING
-        ):
+        if old_status == self.STATUS_WIFI_INVALID_PASSWORD and wifi_status == self.STATUS_CONNECTING:
             wifi_status = self.STATUS_WIFI_INVALID_PASSWORD
 
         # update current network status
@@ -1069,12 +1029,8 @@ class Network(CleepModule):
         """
         # get wireless configuration
         wifi_configs = self.wpasupplicantconf.get_configurations()
-        wifi_config = (
-            wifi_configs[interface_name] if interface_name in wifi_configs else {}
-        )
-        self.logger.debug(
-            'Wifi config for interface "%s": %s', interface_name, wifi_config
-        )
+        wifi_config = wifi_configs[interface_name] if interface_name in wifi_configs else {}
+        self.logger.debug('Wifi config for interface "%s": %s', interface_name, wifi_config)
 
         # get networks
         networks = self.iwlist.get_networks(interface_name)
@@ -1153,9 +1109,7 @@ class Network(CleepModule):
             networks = self._scan_wifi_networks(interface)
 
             # save network names
-            self.wifi_network_names = self.wifi_network_names + list(
-                set(networks) - set(self.wifi_network_names)
-            )
+            self.wifi_network_names = self.wifi_network_names + list(set(networks) - set(self.wifi_network_names))
 
         self.last_wifi_networks_scan = int(time.time())
 
@@ -1164,9 +1118,7 @@ class Network(CleepModule):
 
         return self.wifi_networks
 
-    def save_wifi_network_configuration(
-        self, interface_name, network_name, encryption, password=None, hidden=False
-    ):
+    def save_wifi_network_configuration(self, interface_name, network_name, encryption, password=None, hidden=False):
         """
         Save wifi network configuration
 
@@ -1195,9 +1147,7 @@ class Network(CleepModule):
         )
 
         # save config in wpa_supplicant.conf file
-        if not self._add_wifi_network(
-            network_name, encryption, password, hidden, interface=interface_name
-        ):
+        if not self._add_wifi_network(network_name, encryption, password, hidden, interface=interface_name):
             raise CommandError("Unable to save network configuration")
 
         # reconfigure interface
@@ -1222,9 +1172,7 @@ class Network(CleepModule):
             ]
         )
 
-        if not self.wpasupplicantconf.delete_network(
-            network_name, interface=interface_name
-        ):
+        if not self.wpasupplicantconf.delete_network(network_name, interface=interface_name):
             raise CommandError("Unable to delete network configuration")
 
         # reconfigure interface
@@ -1253,14 +1201,10 @@ class Network(CleepModule):
 
         # WPA3/SAE: core update path would rewrite the network as WPA2-PSK
         if self._is_wpa3_network(network_name, interface_name):
-            config = self.wpasupplicantconf.get_configuration(
-                network_name, interface_name
-            )
+            config = self.wpasupplicantconf.get_configuration(network_name, interface_name)
             if config is None:
                 raise CommandError("Unable to update network password")
-            if not self.wpasupplicantconf.delete_network(
-                network_name, interface=interface_name
-            ):
+            if not self.wpasupplicantconf.delete_network(network_name, interface=interface_name):
                 raise CommandError("Unable to update network password")
             if not self._add_wpa3_network(
                 network_name,
@@ -1271,9 +1215,7 @@ class Network(CleepModule):
                 raise CommandError("Unable to update network password")
             return self.wpacli.reconfigure_interface(interface_name)
 
-        if not self.wpasupplicantconf.update_network_password(
-            network_name, password, interface=interface_name
-        ):
+        if not self.wpasupplicantconf.update_network_password(network_name, password, interface=interface_name):
             raise CommandError("Unable to update network password")
 
         # reconfigure interface
@@ -1298,9 +1240,7 @@ class Network(CleepModule):
             ]
         )
 
-        if not self.wpasupplicantconf.enable_network(
-            network_name, interface=interface_name
-        ):
+        if not self.wpasupplicantconf.enable_network(network_name, interface=interface_name):
             raise CommandError("Unable to enable network")
 
         # reconfigure interface
@@ -1325,9 +1265,7 @@ class Network(CleepModule):
             ]
         )
 
-        if not self.wpasupplicantconf.disable_network(
-            network_name, interface=interface_name
-        ):
+        if not self.wpasupplicantconf.disable_network(network_name, interface=interface_name):
             raise CommandError("Unable to disable network")
 
         # reconfigure interface

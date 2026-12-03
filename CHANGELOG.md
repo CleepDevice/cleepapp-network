@@ -6,6 +6,23 @@
 
 - WPA3-Personal (SAE) wifi encryption support
 - Load wifi bootstrap config from `/boot/cleep-network.json` (fallback to `cleepwifi.conf`)
+- Add black/isort pre-commit hooks (same setup as cleepapp-system)
+- Add `.codacy.yml` to ignore Sphinx/docs, changelog markdownlint, and AngularJS prettier noise
+
+### Fixed
+
+- Wifi connection dialog X button cancels instead of connecting
+- Broken `</md>` tags and wrong encryption label in hidden-wifi dialog
+- Unsecured wifi connect no longer sends undefined password
+- Wireless networks map reset to `{}` (was `[]`) on config reload
+- Invert lock icon / tooltip for unsecured networks (`Unsecured`)
+- Fix shebang in `network.py` and drop leftover debug log marker
+- Use `cl-btn` `style` for wireless action buttons (design system)
+
+### Changed
+
+- Rename README to cleepapp-network
+- Raise backend unit-test coverage to 100% (WPA3 helpers, `_configure`/`_on_start` country paths, password-update failures)
 
 ## [2.1.0] - 2024-09-30
 
@@ -16,8 +33,6 @@
 ### Changed
 
 - Use TaskFactory
-
-### Updated
 - Use Cleep config components
 
 ## [2.0.4] - 2023-03-12
@@ -59,4 +74,3 @@
 ## [1.0.0] - 2018-10-08
 
 * First official release
-
